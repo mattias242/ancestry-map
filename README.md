@@ -35,6 +35,13 @@ npm run serve      # http://localhost:8000
 npm test           # every scenario, the browser ones too (npx playwright install chromium first)
 ```
 
+## Publishing
+
+The site is https://ancestry-map.neomeda.eu, on Cloudflare Pages (project `ancestry-map`). CI publishes
+`web/` on every push to `main` once all tests are green. It needs the repository secrets
+`CLOUDFLARE_API_TOKEN` (permission: Account, Cloudflare Pages, Edit) and `CLOUDFLARE_ACCOUNT_ID`;
+without them it only warns.
+
 ## The map data
 
 `web/data/` is made from open data by the Python scripts in `tools/`, and committed. To remake it:
