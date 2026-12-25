@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Släktkarta</title>
+<meta name="description" content="Se dina anor på en karta. Öppna en GEDCOM-fil: den läses i din webbläsare och laddas aldrig upp.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23fff' stroke='%231f5f73' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/leaflet/leaflet.js" defer></script>
+<script type="module" src="app/main.mjs"></script>
+</head>
+<body>
+<main id="start">
+  <h1>Släktkarta</h1>
+  <p class="lead">Öppna din släktforskning som GEDCOM-fil och se var dina anor föddes, bodde, vigdes och dog.</p>
+  <section id="drop">
+    <input type="file" id="file" accept=".ged,.gedcom,.txt">
+    <label for="file" class="big">Välj GEDCOM-fil</label>
+    <p class="mut">eller släpp filen här</p>
+  </section>
+  <p id="status" role="status"></p>
+  <p id="error" role="alert"></p>
+  <section id="choose" hidden>
+    <h2>Vem ska kartan utgå från?</h2>
+    <p class="mut" id="found"></p>
+    <label class="l" for="find">Sök person</label>
+    <input type="search" id="find" placeholder="Skriv ett namn" autocomplete="off">
+    <ul id="who" class="pick"></ul>
+  </section>
+  <p><b>Filen stannar hos dig.</b> Den läses i webbläsaren och skickas aldrig till någon server. När du stänger sidan är den borta.</p>
+  <p><button class="lnk" id="example">Prova med en påhittad släkt</button></p>
+  <details>
+    <summary>Hur får jag en GEDCOM-fil?</summary>
+    <p>De flesta släktforskningsprogram och webbplatser kan spara trädet som GEDCOM (<code>.ged</code>). Leta efter ”Exportera” i trädets inställningar.</p>
+  </details>
+  <p class="mut"><a href="https://github.com/mattias242/ancestry-map" rel="noopener">Källkod</a></p>
+</main>
+<div id="app" hidden>
+  <main id="side">
+    <h1 id="title"></h1>
+    <p class="mut" id="sum"></p>
+    <p class="row"><button class="lnk" id="person">Byt person</button> <button class="lnk" id="other">Öppna en annan fil</button></p>
+    <label class="l" for="q">Sök person</label>
+    <input type="search" id="q" placeholder="Skriv ett namn" autocomplete="off">
+    <ul id="res" class="pick"></ul>
+    <fieldset id="types"><legend>Visa</legend></fieldset>
+    <fieldset><label class="l" for="br">Släktgren</label><select id="br"></select></fieldset>
+    <fieldset><label class="l" for="ge">Generationer tillbaka: <span id="gv"></span></label><input type="range" id="ge" min="1"></fieldset>
+    <section id="panel" aria-live="polite"></section>
+    <details>
+      <summary>Om uppgifterna</summary>
+      <p>Orterna är placerade <b>automatiskt</b> utifrån hur de är skrivna i filen, så enstaka punkter kan hamna fel. Under varje ort står vad det står i trädet.</p>
+      <p><b>Bott</b> är det som står uttryckligen i trädet (bosättning, yrke eller anteckning). <b>Barn fött här</b> är en slutsats: föräldern fanns troligen på orten, men det är inget bevis för att hen bodde där.</p>
+      <p><b>Släktträd:</b> varje person placeras på sin födelseort. Saknas den används i tur och ordning bostadsort, vigselort, dödsort eller ort där barn fötts.</p>
+      <p>En <b>ungefärlig</b> plats betyder att punkten ligger vid socknens eller ortens centrum, eller mitt i ett område.</p>
+      <p><b>Tolkad</b> plats: ortnamnet passar på flera ställen, och det som ligger närmast släkten är valt.</p>
+      <b>Orter som inte kunde placeras</b>
+      <ul id="un"></ul>
+      <p class="mut">Kartdata: © OpenStreetMaps bidragsgivare (ODbL), GeoNames (CC BY 4.0), Natural Earth.</p>
+    </details>
+  </main>
+  <div id="map" role="region" aria-label="Karta"></div>
+</div>
+</body>
+</html>

@@ -15,7 +15,7 @@
 2 PLAC Tällberg, Leksand
 1 DEAT
 2 DATE 3 MAY 1940
-2 PLAC Gamla gruvan
+2 PLAC Falun
 1 FAMC @F2@
 1 FAMS @F1@
 0 @I3@ INDI

@@ -9,3 +9,4 @@
 __pycache__/
 # Screenshots may show the tree
 *.png
+/node_modules/

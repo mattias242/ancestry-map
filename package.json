@@ -1,0 +1,14 @@
+{
+  "name": "ancestry-map",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A web page that draws a family tree from a GEDCOM file on a map, without uploading it.",
+  "license": "MPL-2.0",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "serve": "python3 -m http.server 8000 -d web"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "playwright": "1.63.0" }
+}
