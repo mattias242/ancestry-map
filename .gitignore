@@ -1,0 +1,11 @@
+# Family data: never commit it, this repository is public.
+*.ged
+*.gedcom
+*.local.json
+/out/
+/cache/
+# Downloaded map sources
+/sources/
+__pycache__/
+# Screenshots may show the tree
+*.png
