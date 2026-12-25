@@ -3,6 +3,7 @@ import { createMap } from './background.mjs'
 import { decode, parse } from './gedcom.mjs'
 import { build } from './people.mjs'
 import { createFinder } from './places.mjs'
+import { createReview } from './review.mjs'
 import { createView } from './view.mjs'
 
 const $ = id => document.getElementById(id)
@@ -18,6 +19,7 @@ const finder = Promise.all([load('sweden'), load('world')]).then(([sweden, world
 
 let tree = null
 let view = null
+let shown = null // the person the map starts from
 
 function say (status, error = '') {
   $('status').textContent = status
@@ -26,9 +28,24 @@ function say (status, error = '') {
 /** Let the browser paint the message before heavy work. */
 const painted = () => new Promise(resolve => setTimeout(resolve, 30))
 
-function showStart () {
-  $('app').hidden = true
-  $('start').hidden = false
+function showPage (id) {
+  for (const page of ['start', 'review', 'app']) $(page).hidden = page !== id
+  window.scrollTo(0, 0)
+}
+const showStart = () => showPage('start')
+
+const review = createReview({ onPerson: person => showMap(person), onBack: () => showPage(shown ? 'app' : 'start') })
+async function showReview () {
+  say('Granskar trädet …')
+  await painted()
+  try {
+    review.show(tree, await finder, shown)
+    showPage('review')
+    say('')
+  } catch (error) {
+    showStart()
+    say('', error.message)
+  }
 }
 
 const years = person => {
@@ -87,8 +104,8 @@ async function showMap (person) {
   try {
     const data = build(tree, person, await finder)
     const background = await base
-    $('start').hidden = true
-    $('app').hidden = false
+    shown = person
+    showPage('app')
     view ??= createView(createMap($('map'), background))
     view.show(data)
     say('')
@@ -104,8 +121,10 @@ $('file').addEventListener('change', () => {
   $('file').value = ''
 })
 $('example').addEventListener('click', () => openFile(async () => (await fetch('example.gedcom.txt')).arrayBuffer()))
+$('reviewtree').addEventListener('click', () => { shown = null; showReview() })
+$('reviewline').addEventListener('click', showReview)
 $('person').addEventListener('click', () => { showStart(); choosePerson() })
-$('other').addEventListener('click', () => { tree = null; $('choose').hidden = true; showStart() })
+$('other').addEventListener('click', () => { tree = shown = null; $('choose').hidden = true; showStart() })
 
 const drop = $('drop')
 document.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over') })

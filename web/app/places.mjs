@@ -45,7 +45,7 @@ const plain = s => letters(s).replace(/[åä]/g, 'a').replace(/ö/g, 'o').replac
 /** Old and new spellings of a name come out the same: Hvetlanda/Vetlanda, Carlscrona/Karlskrona. */
 const sound = s => letters(s).replace(/hv|fv|w/g, 'v').replace(/qv|qu/g, 'kv').replace(/f$/, 'v').replace(/ä|é/g, 'e').replace(/th/g, 't')
   .replace(/dt/g, 't').replace(/x/g, 'ks').replace(/c(?!h)/g, 'k').replace(/(.)\1+/g, '$1')
-const distance = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos(a.lat * Math.PI / 180))
+export const distance = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos(a.lat * Math.PI / 180))
 const point = (item, label, precision) => ({ lat: item.lat, lon: item.lon, label, precision })
 
 const KEYS = [letters, sound, plain]

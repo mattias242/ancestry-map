@@ -25,6 +25,7 @@
   <section id="choose" hidden>
     <h2>Vem ska kartan utgå från?</h2>
     <p class="mut" id="found"></p>
+    <p><button class="lnk" id="reviewtree">Granska trädet</button> <span class="mut">efter omöjliga datum, dubbletter och hopblandade personer</span></p>
     <label class="l" for="find">Sök person</label>
     <input type="search" id="find" placeholder="Skriv ett namn" autocomplete="off">
     <ul id="who" class="pick"></ul>
@@ -37,11 +38,31 @@
   </details>
   <p class="mut"><a href="https://github.com/mattias242/ancestry-map" rel="noopener">Källkod</a></p>
 </main>
+<main id="review" hidden>
+  <p><button class="lnk" id="reviewback"></button></p>
+  <h1>Granskning av trädet</h1>
+  <p id="reviewsum"></p>
+  <fieldset id="levels"><legend>Visa</legend></fieldset>
+  <div id="narrow">
+    <label class="ck" id="linelabel"><input type="checkbox" id="lineonly"><span></span></label>
+    <label class="l" for="kinds">Typ av fel</label><select id="kinds"></select>
+  </div>
+  <p><button class="lnk" id="save">Spara listan</button> <span class="mut">som en tabell (CSV) att öppna i Excel. Den innehåller namn och datum.</span></p>
+  <ol id="findings"></ol>
+  <button class="big" id="more" hidden></button>
+  <details>
+    <summary>Hur ska listan läsas?</summary>
+    <p>Sidan ändrar inget i din fil. Rätta felen i ditt släktforskningsprogram och öppna sedan en ny GEDCOM-fil.</p>
+    <p><b>Omöjligt:</b> minst en uppgift måste vara fel. <b>Osannolikt:</b> kan stämma, men är ovanligt. <b>Värt att kolla:</b> ett tecken på att personer kan ha blandats ihop, ofta med en naturlig förklaring.</p>
+    <p>Listan säger att uppgifterna inte går ihop, inte vilken av dem som är fel. Osäkra datum som ”ca 1840” räknas till personens fördel, så allt som är fel hittas inte.</p>
+    <p><b>Från andras träd:</b> de enda källorna för någon av personerna är andras släktträd eller webbplatser. Börja med dem, och jämför med kyrkböckerna.</p>
+  </details>
+</main>
 <div id="app" hidden>
   <main id="side">
     <h1 id="title"></h1>
     <p class="mut" id="sum"></p>
-    <p class="row"><button class="lnk" id="person">Byt person</button> <button class="lnk" id="other">Öppna en annan fil</button></p>
+    <p class="row"><button class="lnk" id="person">Byt person</button> <button class="lnk" id="reviewline">Granska uppgifterna</button> <button class="lnk" id="other">Öppna en annan fil</button></p>
     <label class="l" for="q">Sök person</label>
     <input type="search" id="q" placeholder="Skriv ett namn" autocomplete="off">
     <ul id="res" class="pick"></ul>

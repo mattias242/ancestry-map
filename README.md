@@ -7,6 +7,14 @@ ancestors were born, lived, married and died. The page's text is in Swedish.
 - Switch to the family tree view to see lines between the places of that person's ancestors.
 - Filter by kind of event, branch and number of generations.
 
+## Reviewing the tree
+
+`web/app/checks.mjs` looks for mistakes, such as those that spread when matched people are copied
+between trees: parents too young, too old or dead, lives in the wrong order, loops, duplicates,
+siblings with the same name, patronymics that do not fit the father, births far from all siblings,
+and people whose only sources are other people's trees. A date is read as every day it can mean, so
+a finding called impossible holds however "about 1840" is read. The list can be saved as a CSV file.
+
 ## The file never leaves the browser
 
 There is no server that takes the file. It is read by JavaScript in the browser, and gone when the

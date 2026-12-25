@@ -42,7 +42,7 @@ export function decode (bytes) {
 
 export const year = date => Number(/\b(1\d{3}|20\d\d)\b/.exec(date)?.[1]) || null
 
-const WORDS = [['BET ABT ', 'mellan ca '], ['BET ', 'mellan '], [' AND ', ' och '], ['ABT ', 'ca '], ['EST ', 'ca '], ['CAL ', 'ca '],
+const WORDS = [['BET ABT ', 'mellan ca '], ['BET ', 'mellan '], [' AND ', ' och '], ['ABT ', 'ca '], ['EST ', 'ca '], ['CAL ', 'ca '], ['Ungefär ', 'ca '],
   ['BEF ', 'före '], ['AFT ', 'efter '], ['FROM ', 'från '], ['TO ', 'till ']]
 const MONTHS = { JAN: 'jan', FEB: 'feb', MAR: 'mar', APR: 'apr', MAY: 'maj', JUN: 'jun', JUL: 'jul', AUG: 'aug', SEP: 'sep', OCT: 'okt', NOV: 'nov', DEC: 'dec' }
 
@@ -52,7 +52,12 @@ export function swedishDate (date) {
 }
 
 class Tree {
-  constructor (people, families) { this.people = people; this.families = families }
+  constructor (people, families, sources) {
+    this.people = people
+    this.families = families
+    /** Source id → title. */
+    this.sources = sources
+  }
 
   events (person, tag) { return this.people.get(person)?.get(tag) ?? [] }
 
@@ -60,6 +65,12 @@ class Tree {
   first (person, tag, key) { return this.events(person, tag).find(e => e[key])?.[key] ?? '' }
 
   name (person) { return this.first(person, 'NAME', 'value').replace(/\//g, ' ').replace(/\s+/g, ' ').trim() || 'Okänd' }
+  /** {given, family}: the family name stands between slashes. */
+  nameParts (person) {
+    const [given, family = ''] = this.first(person, 'NAME', 'value').split('/')
+    return { given: given.trim(), family: family.trim() }
+  }
+
   sex (person) { return this.first(person, 'SEX', 'value') }
   year (person, tag) { return year(this.first(person, tag, 'DATE')) }
 
@@ -75,6 +86,12 @@ class Tree {
     return [...new Set(this.ownFamilies(person).flatMap(f => (f.get('CHIL') ?? []).map(e => e.value)))].filter(c => this.people.has(c))
   }
 
+  /** Titles of everything cited for the person or an event in their life. */
+  sourcesOf (person) {
+    const cited = [...this.people.get(person)].flatMap(([tag, entries]) => entries.flatMap(e => tag === 'SOUR' ? [e.value] : e.SOUR ?? []))
+    return [...new Set(cited.map(id => this.sources.get(id) ?? id))]
+  }
+
   /** Map of person → generations back from `root`, breadth first; the shortest path wins. */
   generations (root) {
     const found = new Map([[root, 0]])
@@ -88,6 +105,7 @@ class Tree {
 export function parse (text) {
   const people = new Map()
   const families = new Map()
+  const sources = new Map()
   let record = null
   let event = null
   for (const line of text.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
@@ -96,14 +114,18 @@ export function parse (text) {
     const [level, id, tag, value] = [Number(m[1]), (m[2] ?? '').trim(), m[3], m[4].trim()]
     if (level === 0) {
       record = new Map()
+      record.id = id
+      record.isSource = tag === 'SOUR'
       event = null
       if (tag === 'INDI') people.set(id, record)
       else if (tag === 'FAM') families.set(id, record)
     } else if (level === 1 && record) {
       event = { value }
+      if (record.isSource && tag === 'TITL') sources.set(record.id, value)
       record.set(tag, [...(record.get(tag) ?? []), event])
     } else if (level === 2 && event && EVENT_KEYS.has(tag)) event[tag] = value
+    else if (level === 2 && event && tag === 'SOUR') event.SOUR = [...(event.SOUR ?? []), value]
   }
   if (!people.size) throw new Error('Filen innehåller inga personer. Är det en GEDCOM-fil?')
-  return new Tree(people, families)
+  return new Tree(people, families, sources)
 }

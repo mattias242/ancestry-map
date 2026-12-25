@@ -15,6 +15,7 @@ let server, browser, address
 
 async function open (viewport = { width: 1200, height: 800 }) {
   const context = await browser.newContext({ viewport })
+  context.setDefaultTimeout(8000)
   const page = await context.newPage()
   page.problems = []
   page.on('pageerror', e => page.problems.push(e.message))
@@ -154,5 +155,74 @@ feature('Exploring the map', () => {
     await openTree(page)
     // Then nothing sticks out to the side
     assert.equal(await width(), 390)
+  })
+})
+
+feature('Reviewing the tree', () => {
+  const broken = `0 @M@ INDI\n1 NAME Anna /Ek/\n1 SEX F\n1 BIRT\n2 DATE 1840\n1 FAMS @F@
+0 @D@ INDI\n1 NAME Eva /Ek/\n1 SEX F\n1 BIRT\n2 DATE 1842\n2 PLAC Leksand\n1 FAMC @F@
+0 @X@ INDI\n1 NAME Annan /Släkt/\n1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 1840
+0 @F@ FAM\n1 WIFE @M@\n1 CHIL @D@\n`
+
+  scenario('The mistakes in a tree are listed', async () => {
+    // Given a tree with a mother aged two and a death before a birth
+    const page = await open()
+    await upload(page, broken)
+    // When the tree is reviewed
+    await page.getByRole('button', { name: 'Granska trädet' }).click()
+    // Then both are listed, with an explanation
+    await page.locator('#findings').getByText(/Anna Ek.*2 år/).waitFor()
+    assert.equal(await page.locator('#findings li').count(), 2)
+    assert.deepEqual(page.problems, [])
+  })
+
+  scenario('The list can be narrowed to one person\'s ancestors', async () => {
+    // Given the map of the daughter
+    const page = await open()
+    await openTree(page, broken, 'Eva')
+    // When the review is opened from the map
+    await page.getByRole('button', { name: 'Granska uppgifterna' }).click()
+    await page.locator('#findings li').first().waitFor()
+    // Then only her line is shown, until the whole tree is asked for
+    assert.equal(await page.locator('#findings li').count(), 1)
+    await page.getByLabel(/Bara direkta anor/).uncheck()
+    assert.equal(await page.locator('#findings li').count(), 2)
+    // And the way back to the map is there
+    await page.getByRole('button', { name: 'Tillbaka till kartan' }).click()
+    assert.ok(await page.locator('#map').isVisible())
+  })
+
+  scenario('The list can be saved, without leaving the browser', async () => {
+    // Given a review without a network
+    const page = await open()
+    await page.context().setOffline(true)
+    await upload(page, broken)
+    await page.getByRole('button', { name: 'Granska trädet' }).click()
+    // When it is saved
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Spara listan' }).click()])
+    // Then the file has one row for each finding, below a heading
+    const text = await readFile(await download.path(), 'utf8')
+    assert.equal(text.trim().split('\r\n').length, 3)
+    assert.match(text, /Omöjligt;.*Anna Ek/)
+  })
+
+  scenario('The invented family shows what a review finds', async () => {
+    // Given the invented family, where a woman born in 1845 has a child born in 1990
+    const page = await open()
+    await page.getByRole('button', { name: /påhittad släkt/i }).click()
+    // When it is reviewed
+    await page.getByRole('button', { name: 'Granska trädet' }).click()
+    // Then her age is pointed out
+    await page.locator('#findings').getByText(/Farmor Hittepå.*145 år/).waitFor()
+  })
+
+  scenario('A tree without mistakes says so', async () => {
+    // Given a mother aged 25
+    const page = await open()
+    await upload(page, broken.replace('1842', '1865').replace('2 DATE 1850', '2 DATE 1800'))
+    // When it is reviewed
+    await page.getByRole('button', { name: 'Granska trädet' }).click()
+    // Then the page says that nothing was found
+    await page.getByText('Inga misstänkta fel hittades').waitFor()
   })
 })
