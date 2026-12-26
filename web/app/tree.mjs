@@ -5,6 +5,24 @@ const [BORN, LIVED, MARRIED, DIED, CHILD_BORN] = [0, 1, 2, 3, 4]
 export const homeOf = person => [BORN, LIVED, MARRIED, DIED, CHILD_BORN]
   .map(kind => person[6].find(e => e[0] === kind)).find(Boolean) ?? null
 
+/** Where a person died, or else was buried, if it is known. */
+export const deathOf = person => person[6].find(e => e[0] === DIED) ?? null
+
+/** The nodes by place: [location, [{ n, events }]], with the event that places each person and their death. */
+export function placesOf (nodes, people) {
+  const found = new Map()
+  for (const n of nodes) {
+    for (const event of new Set([n.home, deathOf(people[n.i])])) {
+      if (!event) continue
+      if (!found.has(event[1])) found.set(event[1], new Map())
+      const here = found.get(event[1])
+      if (!here.has(n)) here.set(n, { n, events: [] })
+      here.get(n).events.push(event)
+    }
+  }
+  return [...found].map(([location, here]) => [location, [...here.values()]]).sort((a, b) => b[1].length - a[1].length)
+}
+
 /** Ancestors breadth first. side: 0 the root, 1 the father's, 2 the mother's; up: the nearest descendant with a place. */
 export function ancestors (people, root) {
   const nodes = [{ i: root, g: 0, side: 0, rel: '', home: homeOf(people[root]) }]

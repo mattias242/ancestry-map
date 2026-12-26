@@ -263,6 +263,34 @@ feature('A life on the map', () => {
     assert.match(await page.locator('#map .mk').getAttribute('title'), /Tällberg.*: född, barn fött här/)
     assert.deepEqual(page.problems, [])
   })
+
+  scenario('Another person\'s death does not look like the starting person\'s', async () => {
+    // Given a son born in the place where his father died
+    const page = await open()
+    await openTree(page, '0 @S@ INDI\n1 NAME Son /Ek/\n1 BIRT\n2 DATE 1830\n2 PLAC Mora, Dalarna\n1 FAMC @F@\n0 @P@ INDI\n1 NAME Per /Ek/\n1 SEX M\n1 DEAT\n2 DATE 1870\n2 PLAC Mora, Dalarna\n1 FAMS @F@\n0 @F@ FAM\n1 HUSB @P@\n1 CHIL @S@\n', 'Son')
+    // When the family tree is shown
+    await page.click('#mytree')
+    // Then the star has the son's colour and the cross that of the father's side
+    const colours = await page.locator('#map .mk [data-symbol]').evaluateAll(all => all.map(e => [e.dataset.symbol, e.querySelector('circle').getAttribute('fill')]))
+    assert.deepEqual(colours, [['birth', '#22282c'], ['death', '#0b6fa4']])
+  })
+
+  scenario('The family tree shows where each ancestor was born and died', async () => {
+    // Given a son born in Mora, whose father was born in Leksand and died in Orsa
+    const page = await open()
+    await openTree(page, '0 @S@ INDI\n1 NAME Son /Ek/\n1 SEX M\n1 BIRT\n2 DATE 1830\n2 PLAC Mora, Dalarna\n1 FAMC @F@\n0 @P@ INDI\n1 NAME Per /Ek/\n1 SEX M\n1 BIRT\n2 DATE 1800\n2 PLAC Leksand, Dalarna\n1 DEAT\n2 DATE 1870\n2 PLAC Orsa, Dalarna\n1 FAMS @F@\n0 @F@ FAM\n1 HUSB @P@\n1 CHIL @S@\n', 'Son')
+    // When the family tree is shown
+    await page.click('#mytree')
+    // Then the map has a star at each birth and a cross at the death
+    const symbolsAt = name => page.locator(`#map .mk[title^="${name}"] [data-symbol]`).evaluateAll(all => all.map(e => e.dataset.symbol))
+    assert.deepEqual(await symbolsAt('Son Ek, Mora'), ['birth'])
+    assert.deepEqual(await symbolsAt('Leksand'), ['birth'])
+    assert.deepEqual(await symbolsAt('Orsa'), ['death'])
+    // And a click on the cross tells who died there
+    await page.locator('#map .mk[title^="Orsa"]').click()
+    assert.match(await page.locator('#tl').innerText(), /Orsa[^]*Per Ek[^]*Leksand[^]*född[^]*Orsa[^]*död/)
+    assert.deepEqual(page.problems, [])
+  })
 })
 
 feature('Looking a person up in the archives', () => {

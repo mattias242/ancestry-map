@@ -2,13 +2,16 @@
 import { escape as esc } from './background.mjs'
 import { symbol, symbols } from './icons.mjs'
 import { lookupHtml, startLookup } from './lookup.mjs'
-import { ancestors, descent, homeOf, inTimeOrder } from './tree.mjs'
+import { ancestors, deathOf, descent, homeOf, inTimeOrder, placesOf } from './tree.mjs'
 
 const L = globalThis.L
 const $ = id => document.getElementById(id)
 const KINDS = ['Född', 'Bott och andra händelser', 'Vigd', 'Död eller begravd', 'Barn fött här (härlett)']
 const COLOURS = ['#0072b2', '#009e73', '#b0508a', '#c4460a', '#8b9499']
 const SIDES = ['#22282c', '#0b6fa4', '#c0480c']
+/** On a symbol that stands for people on both sides. */
+const BOTH_SIDES = '#6a4a78'
+const ORDER = ['birth', 'baptism', 'home', 'work', 'move', 'soldier', 'wedding', 'child', 'other', 'death', 'burial']
 const VIA = ['född', 'bott', 'vigd', 'död/begravd', 'barn fött här']
 const RELATIONS = { f: 'far', m: 'mor', ff: 'farfar', fm: 'farmor', mf: 'morfar', mm: 'mormor' }
 const NONE = [0, 0, 0, 0, 0]
@@ -237,23 +240,31 @@ ${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (
     L.polyline(points, { renderer: lineRenderer, color: '#000', opacity: 0, weight: 16 }).bindTooltip(tip, { sticky: true }).addTo(lines)
   }
 
-  function drawTreePlace (location, nodes, root) {
-    const isRoot = nodes.some(n => n.i === root)
-    const sides = new Set(nodes.map(n => n.side))
-    const both = sides.has(1) && sides.has(2)
-    const fill = isRoot ? SIDES[0] : both ? `linear-gradient(90deg,${SIDES[1]} 50%,${SIDES[2]} 50%)` : SIDES[[...sides][0]]
-    const r = isRoot ? 11 : Math.min(13, 6 + Math.sqrt(nodes.length) * 1.4)
+  /** One marker for a place: a symbol for each kind of event, in the colour of the side of the family. */
+  function drawTreePlace (location, here, root) {
+    const isRoot = here.some(({ n, events }) => n.i === root && events.includes(n.home))
     const label = data.l[location][2]
-    const text = isRoot ? `${data.p[root][0]}, ${label}` : `${label}: ${nodes.length === 1 ? data.p[nodes[0].i][0] : nodes.length + ' personer'}`
-    const html = `<span style="display:flex;width:30px;height:30px;align-items:center;justify-content:center"><span style="width:${2 * r}px;height:${2 * r}px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px #0007;background:${fill}"></span></span>`
-    L.marker(spot(location), { alt: text, zIndexOffset: isRoot ? 1000 : 0, icon: icon(html, 30) })
-      .bindTooltip(esc(text), { direction: 'top', offset: [0, -r], permanent: isRoot })
-      .on('click', () => listTreePlace(location, nodes)).addTo(lines)
+    const [{ n: first, events: its }] = here
+    const who = here.length === 1 ? `${data.p[first.i][0]}, ${its.map(e => VIA[e[0]]).join(', ')}` : `${here.length} personer`
+    const text = isRoot ? `${data.p[root][0]}, ${label}` : `${label}: ${who}`
+    const sides = new Map()
+    for (const { n, events } of here) {
+      for (const e of events) {
+        if (!sides.has(e[6])) sides.set(e[6], new Set())
+        sides.get(e[6]).add(n.side)
+      }
+    }
+    const colourOf = found => found.has(0) ? SIDES[0] : found.has(1) && found.has(2) ? BOTH_SIDES : SIDES[Math.max(...found)]
+    const [width, height, html] = symbols(ORDER.filter(name => sides.has(name)).map(name => [name, colourOf(sides.get(name))]), 0.77)
+    L.marker(spot(location), { title: text, alt: text, zIndexOffset: isRoot ? 1000 : 0, icon: L.divIcon({ className: 'mk', html, iconSize: [width, height] }) })
+      .bindTooltip(esc(text), { direction: 'top', offset: [0, -height / 2], permanent: isRoot })
+      .on('click', () => listTreePlace(location, here.map(({ n }) => n))).addTo(lines)
   }
 
   const treeRow = n => {
     const relation = n.rel ? RELATIONS[n.rel] ?? n.rel : n.below ? 'i linjen ner till startpersonen' : ''
-    const where = n.home ? `${esc(data.l[n.home[1]][2])} (${VIA[n.home[0]]})` : 'ingen ort'
+    const events = [...new Set([n.home, deathOf(data.p[n.i])])].filter(Boolean)
+    const where = events.map(e => `${esc(data.l[e[1]][2])} (${VIA[e[0]]})`).join(' · ') || 'ingen ort'
     return `<li>${dot(SIDES[n.side])}<span class="mut">${relation} </span>${personButton(n.i)}${years(data.p[n.i])}<br><span class="mut">${where}</span>${n.home ? badge(n.home) : ''}</li>`
   }
 
@@ -278,7 +289,7 @@ ${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (
     const nodes = ancestors(data.p, root).filter(n => n.g <= deepest)
     const { links, staying, below } = treeLines(nodes, root)
     links.forEach(drawLine)
-    const byPlace = [...Map.groupBy([...nodes, ...below].filter(n => n.home), n => n.home[1])].sort((a, b) => b[1].length - a[1].length)
+    const byPlace = placesOf([...nodes, ...below], data.p)
     byPlace.forEach(([location, here]) => drawTreePlace(location, here, root))
     listTree(nodes, staying)
     if (fitted && byPlace.length) map.fitBounds(L.latLngBounds(byPlace.map(([location]) => spot(location))).pad(0.15), { maxZoom: 11 })
@@ -294,7 +305,7 @@ ${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (
     const key = (colour, text) => `<span class="key" style="color:${colour}"></span>${text}`
     $('panel').innerHTML = personHead(i) + (deepest ? slider : '<p>Inga föräldrar är inlagda för den här personen.</p>') +
       (data.p[i][1] ? `<label class="ck"><input type="checkbox" id="down" ${withDescent ? 'checked' : ''}>Visa även linjen ner till startpersonen</label>` : '') +
-      `<p class="mut">${key(SIDES[1], 'Farssidan')} &nbsp; ${key(SIDES[2], 'Morssidan')}<br><span class="key" style="border-top-style:dashed"></span>Streckad: annan ort än födelseort, eller en person utan ort har hoppats över</p><div id="tl"></div>`
+      `<p class="mut">${key(SIDES[1], 'Farssidan')} &nbsp; ${key(SIDES[2], 'Morssidan')} &nbsp; ${key(BOTH_SIDES, 'Båda')}<br>${symbol('birth', SIDES[0])} född &nbsp; ${symbol('death', SIDES[0])} död &nbsp; ${symbol('home', SIDES[0])} annan händelse, när födelseorten saknas<br><span class="key" style="border-top-style:dashed"></span>Streckad: annan ort än födelseort, eller en person utan ort har hoppats över</p><div id="tl"></div>`
     $('dep')?.addEventListener('input', e => { depth = Number(e.target.value); drawTree(i, true) })
     $('down')?.addEventListener('change', e => { withDescent = e.target.checked; drawTree(i, true) })
     drawTree(i, true)
