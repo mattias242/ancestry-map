@@ -226,3 +226,24 @@ feature('Reviewing the tree', () => {
     await page.getByText('Inga misstänkta fel hittades').waitFor()
   })
 })
+
+feature('Looking a person up in the archives', () => {
+  scenario('A person has ready-made searches, and nothing is sent until one is clicked', async () => {
+    // Given a map
+    const page = await open()
+    const requests = []
+    page.on('request', r => requests.push(r.url()))
+    await openTree(page)
+    // When a person who died long ago is shown
+    await page.fill('#q', 'Far Påhittad')
+    await page.locator('#res button').first().click()
+    // Then there are links to the National Archives, which open in a new tab
+    const link = page.locator('#panel a', { hasText: 'Folkräkningar' })
+    assert.match(await link.getAttribute('href'), /^https:\/\/sok\.riksarkivet\.se\/folkrakningar\/\?Fornamn=Far/)
+    assert.equal(await link.getAttribute('target'), '_blank')
+    assert.match(await link.getAttribute('rel'), /noreferrer/)
+    // And the page says what a click sends, and has itself sent nothing
+    await page.locator('#panel').getByText(/När du klickar skickas/).waitFor()
+    assert.deepEqual(requests, [])
+  })
+})

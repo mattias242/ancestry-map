@@ -15,6 +15,13 @@ siblings with the same name, patronymics that do not fit the father, births far 
 and people whose only sources are other people's trees. A date is read as every day it can mean, so
 a finding called impossible holds however "about 1840" is read. The list can be saved as a CSV file.
 
+## Searching the archives
+
+`web/app/archives.mjs` makes links to searches in the Swedish National Archives (sok.riksarkivet.se) for
+one person: births, weddings, children, deaths, estate inventories, censuses, seamen, prisoners and
+courts. Only registers that cover the person's years and county are shown, and nobody who may be alive
+has any. A link is only sent when it is clicked, and then holds the names, years and parish in that search.
+
 ## The file never leaves the browser
 
 There is no server that takes the file. It is read by JavaScript in the browser, and gone when the

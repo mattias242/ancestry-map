@@ -1,4 +1,5 @@
 // The start page: open a file, choose a person, show the map. Nothing in the file leaves the browser.
+import { archiveSearches, asOnMap } from './archives.mjs'
 import { createMap } from './background.mjs'
 import { decode, parse } from './gedcom.mjs'
 import { build } from './people.mjs'
@@ -102,12 +103,13 @@ async function showMap (person) {
   say('Letar upp orterna …')
   await painted()
   try {
-    const data = build(tree, person, await finder)
+    const places = await finder
+    const data = build(tree, person, places)
     const background = await base
     shown = person
     showPage('app')
     view ??= createView(createMap($('map'), background))
-    view.show(data)
+    view.show(data, i => archiveSearches(tree, data.ids[i], asOnMap(places, data, i)))
     say('')
   } catch (error) {
     showStart()

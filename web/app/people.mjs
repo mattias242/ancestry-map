@@ -112,6 +112,7 @@ export function build (tree, root, finder, thisYear = new Date().getFullYear()) 
     lines.flatMap((line, i) => line.has(person) ? [i] : []),
     tree.parents(person).map(p => number.get(p)), describePerson(person), tree.sex(person)])
   return {
+    ids: people,
     p: rows,
     l: locations.rows,
     b: grandparents.map(g => tree.name(g)),

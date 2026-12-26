@@ -67,3 +67,5 @@ summary{cursor:pointer;font-weight:600}
 .level1{background:#f5c26b}
 .level2{background:#dfe7ea}
 button:disabled{opacity:.5;cursor:default}
+.part{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+#panel a{color:var(--acc)}

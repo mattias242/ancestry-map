@@ -45,6 +45,7 @@ export function createView (map) {
   const lineRenderer = L.svg({ padding: 0.5 })
   const shown = [1, 1, 1, 1, 0]
   let data = { p: [], l: [], b: [], u: [] }
+  let searchesFor = () => null
   let selected = null // a person
   let place = null // the locations whose people are listed
   let mode = 'own'
@@ -157,6 +158,16 @@ export function createView (map) {
     if (route.length) map.fitBounds(L.latLngBounds(route).pad(0.35), { maxZoom: 11 })
   }
 
+  function archives (i) {
+    const searches = searchesFor(i)
+    const title = '<h2 class="part">Sök i Riksarkivet</h2>'
+    if (!searches) return title + '<p class="mut">Personen kan vara i livet, så här finns inga sökningar.</p>'
+    const row = s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a><br><span class="mut">${esc(s.note)}</span></li>`
+    const groups = [...Map.groupBy(searches, s => s.group)].map(([name, list]) => `<h3>${name}</h3><ul>${list.map(row).join('')}</ul>`)
+    return `${title}<p class="mut">Färdiga sökningar som öppnas i en ny flik. När du klickar skickas namn, årtal och socken i just den sökningen till Riksarkivet, inget annat. Första gången kan Riksarkivet be dig visa att du är en människa.</p>
+${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (Per, Pehr, Pär) eller ta bort årtalen.</p>`
+  }
+
   function showLife (i) {
     selected = i
     lines.clearLayers()
@@ -170,7 +181,7 @@ export function createView (map) {
     $('panel').innerHTML = personHead(i) +
       (events.length ? `<ul>${events.map(row).join('')}</ul>` : '<p>Trädet har ingen ort som går att placera för den här personen.</p>') +
       (p[5].length ? relatives('Föräldrar', p[5]) : '<p class="mut">Inga föräldrar inlagda.</p>') +
-      (children.length ? relatives('Barn i den direkta linjen', children) : '')
+      (children.length ? relatives('Barn i den direkta linjen', children) : '') + archives(i)
     scrollTo($('panel'))
   }
 
@@ -333,8 +344,9 @@ export function createView (map) {
   map.on('zoomend', drawRings)
 
   return {
-    show (built) {
+    show (built, archiveSearches) {
       data = built
+      searchesFor = archiveSearches
       place = null
       const placed = data.p.slice(1).filter(p => p[6].length).length
       $('title').textContent = data.p[0][0] + ': anor på kartan'

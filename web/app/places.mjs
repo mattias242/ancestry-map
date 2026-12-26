@@ -205,7 +205,8 @@ export function createFinder (sweden, world) {
   function inAreas (found, smaller, hint) {
     const options = found.map(area => {
       const farm = farmNear(smaller, area)
-      return { farm, at: farm ? point(farm, `${farm.name}, ${label(area, hint)}`, FARM) : point(area, label(area, hint), PARISH) }
+      const at = farm ? point(farm, `${farm.name}, ${label(area, hint)}`, FARM) : point(area, label(area, hint), PARISH)
+      return { farm, at: { ...at, parish: area.full ?? area.name, county: area.county } }
     })
     const withFarm = options.filter(o => o.farm)
     return (withFarm.length ? withFarm : options).map(o => o.at)
@@ -297,7 +298,7 @@ export function createFinder (sweden, world) {
   }
 
   return {
-    /** {options: [{lat, lon, label, precision}], guess} or null. More than one option means the text is ambiguous. */
+    /** {options: [{lat, lon, label, precision, parish, county}], guess} or null. More than one option means the text is ambiguous. */
     locate (text) {
       if (!cache.has(text)) cache.set(text, search(text))
       return cache.get(text)
