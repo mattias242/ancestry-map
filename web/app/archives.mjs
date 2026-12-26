@@ -1,26 +1,25 @@
 // Ready-made searches in the Swedish National Archives (sok.riksarkivet.se) for one person.
 //
 // Nothing is sent from here: these are links, and a name leaves the browser only when one is
-// clicked. The archives' own API cannot be read from another site's page, and a server of our
-// own in between would mean sending the tree away.
+// clicked. What can be shown in the page itself is asked for by matches.mjs.
 import { span } from './dates.mjs'
 import { patronymic } from './names.mjs'
 import { REGION } from './places.mjs'
 
 const SITE = 'https://sok.riksarkivet.se/'
 // The counties (by letter) whose church books are registered by name.
-const BIRTHS_IN = new Set(['K', 'N', 'Z', 'L', 'M', 'Y'])
-const WEDDINGS_IN = new Set(['K', 'I', 'Z', 'L', 'M', 'Y'])
+export const BIRTHS_IN = new Set(['K', 'N', 'Z', 'L', 'M', 'Y'])
+export const WEDDINGS_IN = new Set(['K', 'I', 'Z', 'L', 'M', 'Y'])
 const DEATHS_IN = new Set(['K', 'I', 'N', 'Z', 'L', 'M', 'Y'])
 const NO_ESTATES_IN = new Set(['A', 'O', 'P', 'R', 'S', 'T'])
 const CENSUSES = [1860, 1870, 1880, 1890, 1900, 1910, 1930]
 const SOLDIER = /soldat|ryttare|dragon|husar|båtsman|grenadjär|korpral|artillerist/i
 const LONGEST_LIFE = 100
-const MAY_BE_ALIVE = 110
+export const MAY_BE_ALIVE = 110
 
 const yearOf = day => Number.isFinite(day) ? new Date(day * 86400000).getUTCFullYear() : null
 /** {first, last} years a date can mean, or null. An open end is closed by the known one. */
-function yearsOf (date) {
+export function yearsOf (date) {
   const s = span(date)
   if (!s) return null
   const [first, last] = [yearOf(s.from), yearOf(s.to)]
@@ -38,7 +37,7 @@ const givenName = name => name.replace(/\(.*?\)/g, ' ').trim().split(/\s+/)[0] ?
 /** Persdotter is also written Persdr and Persson, so its end is left open. */
 const familyName = name => patronymic(name)?.daughter ? name.replace(/(?:dotter|doter|dtr|dr)$/i, '*') : name
 
-function facts (tree, person, finder) {
+export function facts (tree, person, finder) {
   const { given, family } = tree.nameParts(person)
   const event = (...tags) => {
     const tag = tags.find(t => tree.first(person, t, 'DATE') || tree.first(person, t, 'PLAC'))
@@ -53,7 +52,7 @@ function facts (tree, person, finder) {
   return { first: givenName(given), last: family, isWoman: tree.sex(person) === 'F', birth, death, near: birth.parish ?? death.parish ?? home.parish }
 }
 
-function isLongDead (tree, person, { birth, death }, thisYear) {
+export function isLongDead (tree, person, { birth, death }, thisYear) {
   if (tree.events(person, 'DEAT').length || tree.events(person, 'BURI').length) return !death.years || death.years.first <= thisYear
   if (birth.years) return birth.years.last < thisYear - MAY_BE_ALIVE
   return tree.children(person).some(c => yearsOf(tree.first(c, 'BIRT', 'DATE'))?.last < thisYear - MAY_BE_ALIVE + 15)
@@ -76,10 +75,17 @@ function parishRecords (group, document, { years, parish }) {
     { Forsamling: parish.parish, DatumFran: years.first, DatumTill: years.last, Dokument: document })]
 }
 
-function familySearches (tree, person, me, finder) {
-  return tree.ownFamilies(person).flatMap((family, i) => {
-    const mate = ['HUSB', 'WIFE'].flatMap(role => (family.get(role) ?? []).map(e => e.value)).find(p => p !== person && tree.people.has(p))
-    const other = mate && facts(tree, mate, finder)
+/** The other one in each of the person's families, or undefined if unknown or perhaps alive. */
+export function mates (tree, person, finder, thisYear) {
+  return tree.ownFamilies(person).map(family => {
+    const id = ['HUSB', 'WIFE'].flatMap(role => (family.get(role) ?? []).map(e => e.value)).find(p => p !== person && tree.people.has(p))
+    const mate = id && facts(tree, id, finder)
+    return { family, mate: mate && isLongDead(tree, id, mate, thisYear) ? mate : undefined }
+  })
+}
+
+function familySearches (tree, person, me, finder, thisYear) {
+  return mates(tree, person, finder, thisYear).flatMap(({ family, mate: other }, i) => {
     const [father, mother] = me.isWoman ? [other, me] : [me, other]
     const county = (me.near ?? other?.near)?.county
     const suffix = i ? `-${i + 1}` : ''
@@ -105,7 +111,7 @@ function familySearches (tree, person, me, finder) {
 }
 
 /** The years a couple could have children. */
-function childYears (father, mother) {
+export function childYears (father, mother) {
   const [his, hers] = [father?.birth.years, mother?.birth.years]
   if (!his && !hers) return null
   const last = [hers ? hers.last + 50 : his.last + 70, mother?.death.years?.last, father?.death.years && father.death.years.last + 1].filter(Number.isFinite)
@@ -170,6 +176,6 @@ export function archiveSearches (tree, person, finder, thisYear = new Date().get
   const me = facts(tree, person, finder)
   if (!isLongDead(tree, person, me, thisYear)) return null
   if (!me.first || /^(?:okänd|unknown|\W+)$/i.test(me.first)) return wideSearches(me).filter(s => s.group === 'Socknen')
-  const all = [...birthSearches(me), ...familySearches(tree, person, me, finder), ...deathSearches(me), ...everydaySearches(tree, person, me), ...wideSearches(me)]
+  const all = [...birthSearches(me), ...familySearches(tree, person, me, finder, thisYear), ...deathSearches(me), ...everydaySearches(tree, person, me), ...wideSearches(me)]
   return [...Map.groupBy(all, s => s.group).values()].flat()
 }

@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { after, before } from 'node:test'
 import { chromium } from 'playwright'
+import worker from '../web/_worker.js'
 import { feature, scenario } from './scenario.mjs'
 
 const WEB = new URL('../web/', import.meta.url)
@@ -12,6 +13,17 @@ const HEADERS = Object.fromEntries((await readFile(new URL('_headers', WEB), 'ut
 const EXAMPLE = await readFile(new URL('example.gedcom.txt', WEB))
 
 let server, browser, address
+/** What the archives answer: replaced in the scenarios that ask. */
+let archives = () => { throw new Error('not expected') }
+const realFetch = globalThis.fetch
+globalThis.fetch = (url, options) => String(url).startsWith('https://data.riksarkivet.se/') ? Promise.resolve().then(() => archives(new URL(url))) : realFetch(url, options)
+
+async function askServer (request, response) {
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const answer = await worker.fetch(new Request(address + request.url.slice(1), { method: request.method, headers: request.headers, body: Buffer.concat(chunks) }), {})
+  response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text())
+}
 
 async function open (viewport = { width: 1200, height: 800 }) {
   const context = await browser.newContext({ viewport })
@@ -36,6 +48,7 @@ async function openTree (page, buffer = EXAMPLE, person = 'Exempel') {
 before(async () => {
   server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://x').pathname.slice(1) || 'index.html'
+    if (path.startsWith('api/')) return askServer(request, response)
     try {
       const body = await readFile(new URL(path, WEB))
       response.writeHead(200, { ...HEADERS, 'content-type': TYPES[path.split('.').at(-1)] ?? 'application/octet-stream' }).end(body)
@@ -245,5 +258,56 @@ feature('Looking a person up in the archives', () => {
     // And the page says what a click sends, and has itself sent nothing
     await page.locator('#panel').getByText(/När du klickar skickas/).waitFor()
     assert.deepEqual(requests, [])
+  })
+
+  // An invented couple in Skåne with one child
+  const COUPLE = ['0 HEAD', '1 CHAR UTF-8', '0 @N@ INDI', '1 NAME Nils /Påhittad/', '1 SEX M', '1 BIRT', '2 DATE 1755', '2 PLAC Löddeköpinge (M)', '1 DEAT', '2 DATE 1820', '1 FAMS @F@',
+    '0 @E@ INDI', '1 NAME Elna /Olsdotter/', '1 SEX F', '1 BIRT', '2 DATE 1760', '1 FAMS @F@',
+    '0 @B@ INDI', '1 NAME Bengta /Påhittad/', '1 SEX F', '1 BIRT', '2 DATE 1 MAY 1790', '2 PLAC Löddeköpinge (M)', '1 DEAT', '2 DATE 1850', '1 FAMC @F@',
+    '0 @F@ FAM', '1 HUSB @N@', '1 WIFE @E@', '1 CHIL @B@', '0 TRLR'].join('\n')
+
+  async function showNils () {
+    const page = await open()
+    const requests = []
+    page.on('request', r => requests.push(r))
+    await openTree(page, COUPLE, 'Bengta')
+    await page.fill('#q', 'Nils')
+    await page.locator('#res button').first().click()
+    return { page, requests }
+  }
+
+  scenario('A press fetches answers, and shows children missing from the tree', async () => {
+    // Given Nils, whose tree has one child, and archives that know of two
+    const birth = (id, childsName, date) => ({ id, metadata: { date, childsName, fathersName: 'Påhittad, Nils', mothersName: 'Olsdotter, Elna', parish: 'Löddeköpinge' } })
+    archives = url => Response.json(url.pathname.startsWith('/register/')
+      ? { childsName: 'Per', archive: 'Löddeköpinge kyrkoarkiv', witnessOfBaptism: '<img src=x onerror=alert(1)>' }
+      : url.pathname.endsWith('birthrecords') ? { totalHits: 2, items: [birth('aaaaaaaaaaaa', 'Bengta', '1790-05-03'), birth('bbbbbbbbbbbb', 'Per', '1793-02-??')] } : { totalHits: 0, items: [] })
+    const { page, requests } = await showNils()
+    // And nothing has been sent when he is shown
+    assert.equal(requests.length, 0)
+    // When the button is pressed
+    await page.click('#ask')
+    // Then both children are listed, and only Per is marked as missing
+    const per = page.locator('#lookup li', { hasText: 'saknas i trädet?' })
+    assert.match(await per.innerText(), /Per[\s\S]*feb 1793, Löddeköpinge/)
+    assert.match(await page.locator('#lookup li', { hasText: 'finns i trädet' }).innerText(), /Bengta/)
+    // And only the site's own server was asked, about the family alone
+    assert.ok(requests.every(r => r.url().startsWith(address + 'api/') && r.method() === 'POST'))
+    assert.equal(requests.some(r => /Bengta|HEAD/.test(r.postData())), false)
+    // And the whole record can be read, as plain text
+    await per.getByRole('button').click()
+    await page.getByText('<img src=x onerror=alert(1)>').waitFor()
+    assert.deepEqual(page.problems, [])
+  })
+
+  scenario('When the archives are down, the page says so', async () => {
+    // Given archives that do not answer
+    archives = () => { throw new Error('down') }
+    const { page } = await showNils()
+    // When the button is pressed
+    await page.click('#ask')
+    // Then that is said, and the links are still there
+    await page.getByText('Riksarkivet svarar inte just nu').first().waitFor()
+    assert.ok(await page.locator('#panel a[target=_blank]').count() > 0)
   })
 })

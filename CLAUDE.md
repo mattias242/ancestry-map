@@ -8,8 +8,11 @@
 - **No family data.** The repository is public. Trees and screenshots stay out of it, and so do names
   and places taken from a real tree; tests only use the invented family in `web/example.gedcom.txt`.
   Look at `git status` before each commit.
-- **The file stays in the browser.** Nothing may send any part of a tree anywhere. Do not loosen
-  `connect-src` or `form-action` in `web/_headers`.
+- **The file stays in the browser.** Never send the file, or more of a tree than one question needs.
+  The one exception is `web/app/lookup.mjs`: when the user presses the button for one person, that
+  person's and the closest family's names, years and parish or county go through `web/_worker.js` to
+  the National Archives. Nothing about anyone who may be alive, nothing without a press, and the
+  server stores and logs nothing. Do not loosen `connect-src` or `form-action` in `web/_headers`.
 
 # Running things
 

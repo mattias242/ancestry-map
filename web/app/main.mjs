@@ -2,6 +2,7 @@
 import { archiveSearches, asOnMap } from './archives.mjs'
 import { createMap } from './background.mjs'
 import { decode, parse } from './gedcom.mjs'
+import { questions } from './matches.mjs'
 import { build } from './people.mjs'
 import { createFinder } from './places.mjs'
 import { createReview } from './review.mjs'
@@ -109,7 +110,7 @@ async function showMap (person) {
     shown = person
     showPage('app')
     view ??= createView(createMap($('map'), background))
-    view.show(data, i => archiveSearches(tree, data.ids[i], asOnMap(places, data, i)))
+    view.show(data, i => archiveSearches(tree, data.ids[i], asOnMap(places, data, i)), i => questions(tree, data.ids[i], asOnMap(places, data, i)))
     say('')
   } catch (error) {
     showStart()

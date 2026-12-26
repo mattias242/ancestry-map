@@ -22,11 +22,19 @@ one person: births, weddings, children, deaths, estate inventories, censuses, se
 courts. Only registers that cover the person's years and county are shown, and nobody who may be alive
 has any. A link is only sent when it is clicked, and then holds the names, years and parish in that search.
 
-## The file never leaves the browser
+### Answers in the page
 
-There is no server that takes the file. It is read by JavaScript in the browser, and gone when the
-page is closed. The security headers in `web/_headers` stop the page from sending anything to other
-sites, and a browser test opens a tree with the network switched off.
+The archives' open API ([data.riksarkivet.se](https://data.riksarkivet.se), CC0) cannot be read by another site's page.
+`web/_worker.js`, the site's only server code, passes on one question at a time: births and weddings, from the
+registers of Skåne, Blekinge, Halland, Jämtland, Västernorrland and (weddings) Gotland. `web/app/matches.mjs` makes
+the questions and ranks the answers by date, parish and the mother's name, and marks children who are not in the tree.
+
+## The file stays in the browser
+
+The file is read by JavaScript in the browser, and gone when the page is closed. Something is sent only when you
+press "Hämta träffar" for a person who died long ago: names, years and a parish or county for that person and the
+closest family. The server keeps and logs nothing. The security headers in `web/_headers` stop the page from sending
+anything to other sites, and a browser test opens a tree with the network switched off.
 
 ## How places are found
 

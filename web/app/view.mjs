@@ -1,5 +1,6 @@
 // The map view: rings for places, a person's own places, and the family tree with lines.
 import { escape as esc } from './background.mjs'
+import { lookupHtml, startLookup } from './lookup.mjs'
 import { ancestors, descent, homeOf } from './tree.mjs'
 
 const L = globalThis.L
@@ -46,6 +47,8 @@ export function createView (map) {
   const shown = [1, 1, 1, 1, 0]
   let data = { p: [], l: [], b: [], u: [] }
   let searchesFor = () => null
+  let questionsFor = () => null
+  let asked = null
   let selected = null // a person
   let place = null // the locations whose people are listed
   let mode = 'own'
@@ -160,11 +163,12 @@ export function createView (map) {
 
   function archives (i) {
     const searches = searchesFor(i)
+    asked = questionsFor(i)
     const title = '<h2 class="part">Sök i Riksarkivet</h2>'
     if (!searches) return title + '<p class="mut">Personen kan vara i livet, så här finns inga sökningar.</p>'
     const row = s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a><br><span class="mut">${esc(s.note)}</span></li>`
     const groups = [...Map.groupBy(searches, s => s.group)].map(([name, list]) => `<h3>${name}</h3><ul>${list.map(row).join('')}</ul>`)
-    return `${title}<p class="mut">Färdiga sökningar som öppnas i en ny flik. När du klickar skickas namn, årtal och socken i just den sökningen till Riksarkivet, inget annat. Första gången kan Riksarkivet be dig visa att du är en människa.</p>
+    return `${title}${lookupHtml(asked ?? [])}<h3>Sök vidare hos Riksarkivet</h3><p class="mut">Färdiga sökningar som öppnas i en ny flik. När du klickar skickas namn, årtal och socken i just den sökningen till Riksarkivet, inget annat. Första gången kan Riksarkivet be dig visa att du är en människa.</p>
 ${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (Per, Pehr, Pär) eller ta bort årtalen.</p>`
   }
 
@@ -338,15 +342,17 @@ ${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (
     if (!button) return
     if (button.dataset.m) { mode = button.dataset.m; showPerson(selected) }
     if (button.dataset.p) { $('res').innerHTML = ''; showPerson(Number(button.dataset.p)) }
+    if (button.id === 'ask') startLookup($('lookup'), asked)
     if (button.id === 'mytree') showTree(0)
     if (button.id === 'back') { place = null; showAll(); fit() }
   })
   map.on('zoomend', drawRings)
 
   return {
-    show (built, archiveSearches) {
+    show (built, archiveSearches, archiveQuestions) {
       data = built
       searchesFor = archiveSearches
+      questionsFor = archiveQuestions
       place = null
       const placed = data.p.slice(1).filter(p => p[6].length).length
       $('title').textContent = data.p[0][0] + ': anor på kartan'
