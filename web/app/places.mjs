@@ -282,10 +282,10 @@ export function createFinder (sweden, world) {
       for (const name of names) {
         const known = CITY_NAMES[name.toLowerCase()] ?? name
         const city = cityIndex.find(known, c => accept(c) && (hint.country || c.population >= 100000)).toSorted((a, b) => b.population - a.population)[0]
-        if (city) return { guess, options: [point(city, `${name}, ${here(city) && place ? place : countryLabels.get(city.country)}`, PARISH)] }
+        if (city) return { guess, options: [point(city, `${name}, ${here(city) && place ? place : countryLabels.get(city.country)}`, PARISH)].map(o => ({ ...o, country: city.country })) }
       }
     }
-    return near.length ? { options: [point(middle(near), place, REGION)] } : null
+    return near.length ? { options: [{ ...point(middle(near), place, REGION), country: hint.country }] } : null
   }
 
   function search (text) {
@@ -298,7 +298,7 @@ export function createFinder (sweden, world) {
   }
 
   return {
-    /** {options: [{lat, lon, label, precision, parish, county}], guess} or null. More than one option means the text is ambiguous. */
+    /** {options: [{lat, lon, label, precision, parish, county, country}], guess} or null; a country is only given abroad. More than one option means the text is ambiguous. */
     locate (text) {
       if (!cache.has(text)) cache.set(text, search(text))
       return cache.get(text)

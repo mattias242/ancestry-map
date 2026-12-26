@@ -24,16 +24,33 @@ has any. A link is only sent when it is clicked, and then holds the names, years
 
 ### Answers in the page
 
-The archives' open API ([data.riksarkivet.se](https://data.riksarkivet.se), CC0) cannot be read by another site's page.
-`web/_worker.js`, the site's only server code, passes on one question at a time: births and weddings, from the
-registers of Skåne, Blekinge, Halland, Jämtland, Västernorrland and (weddings) Gotland. `web/app/matches.mjs` makes
-the questions and ranks the answers by date, parish and the mother's name, and marks children who are not in the tree.
+Other sites' pages may not read the archives' APIs, so `web/_worker.js`, the site's only server code, passes on one
+question at a time. It needs no keys:
+
+| Question | Goes to | Asked for |
+| --- | --- | --- |
+| Births, weddings | [data.riksarkivet.se](https://data.riksarkivet.se) (CC0) | Skåne, Blekinge, Halland, Jämtland, Västernorrland; weddings on Gotland |
+| Census of Norway 1910 | [api.digitalarkivet.no](https://xml.arkivverket.no/folketellinger/API_1910_koord.pdf) (CC BY 3.0 NO) | people with a place in Norway, alive in 1910 |
+| Church books and registers | [Open Archives](https://api.openarchieven.nl/) | people with a place in the Netherlands or Belgium |
+| Other people's trees | [WikiTree](https://github.com/wikitree/wikitree-api) | anyone who died long ago, with a button of its own |
+
+`web/app/matches.mjs` and `web/app/abroad.mjs` make the questions and rank the answers.
+
+### Registers on the site
+
+`web/data/registers/` holds about 1.17 million rows from [files the National Archives give away](https://sok.riksarkivet.se/data-api/nedladdningsbara-datamangder)
+(CC0 or out of copyright): deaths in 296 parishes (Skåne, Blekinge, Halland, Gotland, Jämtland, Västernorrland), seamen
+and their voyages, the soldiers of Jämtland, court books of Västra and Medelstad districts, the petition for women's
+suffrage 1913–1914, and smaller registers from Göteborg and Östersund. Births after 1915 and events after 1926 are left
+out. `web/app/registers.mjs` fetches the few files a name can be in and searches them in the browser, so no question is
+sent. To remake them, unpack the csv files into the folders named in `tools/registers.mjs`, and run
+`node --max-old-space-size=6000 tools/registers.mjs <folder>`.
 
 ## The file stays in the browser
 
 The file is read by JavaScript in the browser, and gone when the page is closed. Something is sent only when you
-press "Hämta träffar" for a person who died long ago: names, years and a parish or county for that person and the
-closest family. The server keeps and logs nothing. The security headers in `web/_headers` stop the page from sending
+press a search button for a person who died long ago: names, years and a parish or county for that person and the
+closest family, to the archives named beside the button. The server keeps and logs nothing. The security headers in `web/_headers` stop the page from sending
 anything to other sites, and a browser test opens a tree with the network switched off.
 
 ## How places are found
@@ -86,4 +103,4 @@ and screenshots. Tests only use the invented family in `web/example.gedcom.txt`.
 
 The code is under the Mozilla Public License 2.0. Leaflet is included under its own licence
 (`web/vendor/leaflet/LICENSE`). Map data: © OpenStreetMap contributors (ODbL), GeoNames (CC BY 4.0)
-and Natural Earth (public domain).
+and Natural Earth (public domain). Registers: the Swedish National Archives (CC0).

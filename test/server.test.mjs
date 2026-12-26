@@ -7,7 +7,7 @@ const SITE = 'https://example.test'
 async function ask (path, body, { answer = () => Response.json({ totalHits: 0, items: [] }), origin = SITE, method = 'POST' } = {}) {
   const sent = []
   const real = globalThis.fetch
-  globalThis.fetch = async (url, options) => { sent.push({ url: new URL(url), options }); return answer() }
+  globalThis.fetch = async (url, options) => { sent.push({ url: new URL(url), options }); return answer(new URL(url)) }
   try {
     const response = await worker.fetch(new Request(SITE + path, { method, headers: { origin, 'content-type': 'application/json' }, body: method === 'POST' ? JSON.stringify(body) : undefined }), {})
     return { response, sent, body: await response.json() }
@@ -74,5 +74,56 @@ feature('The server between the page and the National Archives', () => {
       assert.equal(response.status, 502)
       assert.deepEqual(body, { error: 'archives' })
     }
+  })
+})
+
+feature('The server between the page and the other archives', () => {
+  scenario('The Norwegian census is asked for each year, and answers in one form', async () => {
+    // Given a census that knows of one man, born in 1862
+    const answer = url => Response.json(url.searchParams.get('fodselsaar') === '1862'
+      ? { total_found: 1, results: [{ pfid: 'pf01036351003393', fornavn: 'Ole', etternavn: 'Johansen', fodselsaar: '1862', fodselsdato: '07-16', fodested: 'Eidsberg', bosted: 'Fredheim', stilling_stand: 'Skomaker', relaterte_personer: [{ fornavn: 'Theoline', etternavn: 'Pedersdatter', fodselsaar: '1863' }] }] }
+      : { total_found: 0, results: [] })
+    // When he is asked for
+    const { sent, body } = await ask('/api/norway', { first_name: 'Ole', last_name: 'Johansen', year_min: 1861, year_max: 1863 }, { answer })
+    // Then there is one question a year
+    assert.deepEqual(sent.map(s => s.url.searchParams.get('fodselsaar')), ['1861', '1862', '1863'])
+    assert.equal(sent[0].url.origin, 'https://api.digitalarkivet.no')
+    // And he comes with his household and a link
+    assert.deepEqual(body, { total: 1, hits: [{ name: 'Ole Johansen', born: '1862-07-16', place: 'Eidsberg', note: 'Bodde 1910: Fredheim · Skomaker · Hushåll: Theoline Pedersdatter 1863', url: 'https://www.digitalarkivet.no/en/census/person/pf01036351003393' }] })
+  })
+
+  scenario('Open Archives and WikiTree answer in the same form', async () => {
+    // Given one answer from each
+    const dutch = { response: { number_found: 1, docs: [{ personname: 'Jan Janssens', relationtype: 'Bruidegom', eventtype: 'Huwelijk', eventdate: { day: 24, month: 7, year: 1821 }, eventplace: ['Kampenhout'], archive_org: 'Rijksarchief', url: 'https://www.openarchieven.nl/abl:1' }] } }
+    const profile = { Name: 'Persson-1', FirstName: 'Anders', LastNameAtBirth: 'Persson', BirthDate: '1790-07-00', DeathDate: '0000-00-00', BirthLocation: 'Falun', IsLiving: 0 }
+    const wiki = [{ status: 0, total: 2, matches: [profile, { ...profile, Name: 'Persson-2', IsLiving: 1 }] }]
+    // When both are asked
+    const a = await ask('/api/openarchives', { first_name: 'Jan', last_name: 'Janssens', year_min: 1800, year_max: 1850 }, { answer: () => Response.json(dutch) })
+    const b = await ask('/api/wikitree', { first_name: 'Anders', last_name: 'Persson', year_min: 1790, year_max: 1790 }, { answer: () => Response.json(wiki) })
+    // Then the answers look alike, and the living are left out
+    assert.equal(a.sent[0].url.searchParams.get('name'), 'Jan Janssens 1800-1850')
+    assert.deepEqual(a.body.hits, [{ name: 'Jan Janssens', date: '1821-07-24', place: 'Kampenhout', note: 'Huwelijk · Bruidegom · Rijksarchief', url: 'https://www.openarchieven.nl/abl:1' }])
+    assert.deepEqual(b.body.hits, [{ name: 'Anders Persson', born: '1790-07', place: 'Falun', url: 'https://www.wikitree.com/wiki/Persson-1' }])
+  })
+
+  scenario('Links to anywhere else are not passed on, and half questions are refused', async () => {
+    // Given an answer with a dangerous link, and a question without years
+    const bad = { response: { number_found: 1, docs: [{ personname: 'Jan', url: 'javascript:alert(1)' }] } }
+    // When they are asked
+    const { body } = await ask('/api/openarchives', { first_name: 'Jan', last_name: 'Janssens', year_min: 1800, year_max: 1850 }, { answer: () => Response.json(bad) })
+    const half = await ask('/api/norway', { first_name: 'Ole', last_name: 'Johansen' })
+    const wide = await ask('/api/norway', { first_name: 'Ole', last_name: 'Johansen', year_min: 1700, year_max: 1900 })
+    // Then the link is gone, and nothing was sent for the others
+    assert.equal(body.hits[0].url, undefined)
+    assert.deepEqual([half.response.status, wide.response.status, half.sent.length + wide.sent.length], [400, 400, 0])
+  })
+
+  scenario('An archive that says no is an archive that does not answer', async () => {
+    // Given WikiTree saying that too many have asked
+    const answer = () => new Response('[{"status":"Limit exceeded."}]', { status: 429 })
+    // When it is asked
+    const { response } = await ask('/api/wikitree', { first_name: 'Anders', last_name: 'Persson', year_min: 1790, year_max: 1790 }, { answer })
+    // Then the page is told so
+    assert.equal(response.status, 502)
   })
 })

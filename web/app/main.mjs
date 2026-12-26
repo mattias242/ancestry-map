@@ -1,10 +1,12 @@
-// The start page: open a file, choose a person, show the map. Nothing in the file leaves the browser.
+// The start page: open a file, choose a person, show the map. What is sent, and when, is in lookup.mjs.
+import { questionsAbroad } from './abroad.mjs'
 import { archiveSearches, asOnMap } from './archives.mjs'
 import { createMap } from './background.mjs'
 import { decode, parse } from './gedcom.mjs'
 import { questions } from './matches.mjs'
 import { build } from './people.mjs'
 import { createFinder } from './places.mjs'
+import { registerQuestion } from './registers.mjs'
 import { createReview } from './review.mjs'
 import { createView } from './view.mjs'
 
@@ -100,6 +102,14 @@ async function openFile (read) {
   }
 }
 
+/** What can be asked about one person, or null for someone who may be alive. */
+function allQuestions (tree, person, places) {
+  const found = questions(tree, person, places)
+  if (!found) return null
+  const wanted = registerQuestion(tree, person, places)
+  return [...(wanted ? [{ kind: 'register', title: 'Avskrivna register', fit: wanted }] : []), ...found, ...questionsAbroad(tree, person, places)]
+}
+
 async function showMap (person) {
   say('Letar upp orterna …')
   await painted()
@@ -110,7 +120,7 @@ async function showMap (person) {
     shown = person
     showPage('app')
     view ??= createView(createMap($('map'), background))
-    view.show(data, i => archiveSearches(tree, data.ids[i], asOnMap(places, data, i)), i => questions(tree, data.ids[i], asOnMap(places, data, i)))
+    view.show(data, i => archiveSearches(tree, data.ids[i], asOnMap(places, data, i)), i => allQuestions(tree, data.ids[i], asOnMap(places, data, i)))
     say('')
   } catch (error) {
     showStart()

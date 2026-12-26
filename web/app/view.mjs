@@ -164,7 +164,7 @@ export function createView (map) {
   function archives (i) {
     const searches = searchesFor(i)
     asked = questionsFor(i)
-    const title = '<h2 class="part">Sök i Riksarkivet</h2>'
+    const title = '<h2 class="part">Sök i arkiv och register</h2>'
     if (!searches) return title + '<p class="mut">Personen kan vara i livet, så här finns inga sökningar.</p>'
     const row = s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a><br><span class="mut">${esc(s.note)}</span></li>`
     const groups = [...Map.groupBy(searches, s => s.group)].map(([name, list]) => `<h3>${name}</h3><ul>${list.map(row).join('')}</ul>`)
@@ -343,6 +343,7 @@ ${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (
     if (button.dataset.m) { mode = button.dataset.m; showPerson(selected) }
     if (button.dataset.p) { $('res').innerHTML = ''; showPerson(Number(button.dataset.p)) }
     if (button.id === 'ask') startLookup($('lookup'), asked)
+    if (button.id === 'ask-trees') startLookup($('trees'), asked, true)
     if (button.id === 'mytree') showTree(0)
     if (button.id === 'back') { place = null; showAll(); fit() }
   })

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { after, before } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import worker from '../web/_worker.js'
 import { feature, scenario } from './scenario.mjs'
@@ -16,7 +17,7 @@ let server, browser, address
 /** What the archives answer: replaced in the scenarios that ask. */
 let archives = () => { throw new Error('not expected') }
 const realFetch = globalThis.fetch
-globalThis.fetch = (url, options) => String(url).startsWith('https://data.riksarkivet.se/') ? Promise.resolve().then(() => archives(new URL(url))) : realFetch(url, options)
+globalThis.fetch = (url, options) => /^https:\/\/(?:data\.riksarkivet\.se|api\.wikitree\.com)\//.test(url) ? Promise.resolve().then(() => archives(new URL(url))) : realFetch(url, options)
 
 async function askServer (request, response) {
   const chunks = []
@@ -316,12 +317,51 @@ feature('Looking a person up in the archives', () => {
     assert.match(await per.innerText(), /Per[\s\S]*feb 1793, Löddeköpinge/)
     assert.match(await page.locator('#lookup li', { hasText: 'finns i trädet' }).innerText(), /Bengta/)
     // And only the site's own server was asked, about the family alone
-    assert.ok(requests.every(r => r.url().startsWith(address + 'api/') && r.method() === 'POST'))
-    assert.equal(requests.some(r => /Bengta|HEAD/.test(r.postData())), false)
+    const [asked, files] = [requests.filter(r => r.method() === 'POST'), requests.filter(r => r.method() === 'GET')]
+    assert.ok(asked.length && asked.every(r => r.url().startsWith(address + 'api/')))
+    assert.equal(asked.some(r => /Bengta|HEAD/.test(r.postData())), false)
+    // And the registers on the site were fetched by number, without a name
+    assert.ok(files.length && files.every(r => /\/data\/registers\/\d+\.bin$/.test(r.url())))
     // And the whole record can be read, as plain text
     await per.getByRole('button').click()
     await page.getByText('<img src=x onerror=alert(1)>').waitFor()
     assert.deepEqual(page.problems, [])
+  })
+
+  scenario('The registers on the site show who died, and where to read it', async () => {
+    // Given a register with Nils's death, one with a namesake of another age, and archives without answers
+    archives = () => Response.json({ totalHits: 0, items: [] })
+    const row = (...values) => values.join('\t')
+    const register = [row('D', 'Nils', 'Påhittad', '1820-04-02', '1755', 'Nr 4', 'Löddeköpinge', 'M', '', 'åbo · <b>feber</b>', 'C0000001_00012'), row('D', 'Nils', 'Påhittad', '1820-04-02', '1790', '', 'Husie', 'M', '', 'dräng', '')].join('\n')
+    const { page } = await showNils()
+    await page.route('**/data/registers/*.bin', route => route.fulfill({ body: gzipSync(register) }))
+    // When the button is pressed
+    await page.click('#ask')
+    // Then the right death is shown, with its reasons and a link to the page in the book
+    const hit = page.locator('#lookup li', { hasText: 'Död- och begravningsböcker' })
+    assert.match(await hit.innerText(), /Nils Påhittad[\s\S]*2 apr 1820[\s\S]*Löddeköpinge[\s\S]*<b>feber<\/b>[\s\S]*samma socken/)
+    assert.equal(await hit.locator('a').getAttribute('href'), 'https://sok.riksarkivet.se/bildvisning/C0000001_00012')
+    assert.equal(await hit.count(), 1)
+    assert.deepEqual(page.problems, [])
+  })
+
+  scenario('Other people\'s trees are only asked with a button of their own', async () => {
+    // Given WikiTree with one Nils
+    const asked = []
+    archives = url => {
+      asked.push(url.hostname)
+      return url.hostname === 'api.wikitree.com' ? Response.json([{ total: 1, matches: [{ Name: 'Påhittad-1', FirstName: 'Nils', LastNameAtBirth: 'Påhittad', BirthDate: '1755-00-00', IsLiving: 0 }] }]) : Response.json({ totalHits: 0, items: [] })
+    }
+    const { page } = await showNils()
+    // When the first button is pressed
+    await page.click('#ask')
+    await page.locator('#lookup').getByText('Inga träffar').first().waitFor()
+    // Then WikiTree is not asked
+    assert.equal(asked.includes('api.wikitree.com'), false)
+    // When the other one is pressed
+    await page.click('#ask-trees')
+    // Then its answer is shown with a link
+    assert.match(await page.locator('#trees li a').getAttribute('href'), /^https:\/\/www\.wikitree\.com\/wiki\/P/)
   })
 
   scenario('When the archives are down, the page says so', async () => {

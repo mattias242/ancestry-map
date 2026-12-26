@@ -1,13 +1,17 @@
-// The part of a person's panel that shows what the National Archives answer.
+// The part of a person's panel that shows what archives and registers answer.
 //
-// This is the only place where anything from a tree leaves the browser, and only when the button
-// is pressed: names, years and a parish or county go to our own server (web/_worker.js), which asks
-// the archives and keeps nothing.
+// This is the only place where anything from a tree leaves the browser, and only when a button is
+// pressed: names, years and a parish or county go to our own server (web/_worker.js), which asks
+// the archives named beside the button and keeps nothing. The registers on the site are searched
+// in the browser (registers.mjs), and nothing is sent for them.
+import { closest } from './abroad.mjs'
 import { escape as esc } from './background.mjs'
 import { swedishDate } from './gedcom.mjs'
 import { rank } from './matches.mjs'
+import { GOOD, lookInRegisters, REGISTERS } from './registers.mjs'
 
 const SHOWN = 15
+const BOOK_PAGE = 'https://sok.riksarkivet.se/bildvisning/'
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 /** The parts of a record worth reading, in order. */
 const LABELS = {
@@ -54,22 +58,68 @@ function recordHtml (record) {
   return `<dl class="record">${rows.join('')}</dl>`
 }
 
-/** The section before the button is pressed. */
-export function lookupHtml (questions) {
-  if (!questions.length) return '<p class="mut">Riksarkivets sökbara namnregister täcker inte personens län eller tid. Använd sökningarna nedan.</p>'
-  return `<div id="lookup"><button class="big" id="ask">Hämta träffar</button>
-<p class="mut">Letar i registren över födda och vigda efter: ${questions.map(q => esc(q.title.toLowerCase().replace(/ med .*/, ''))).filter((t, i, all) => all.indexOf(t) === i).join(', ')}. När du trycker skickas namn på personen och närmaste familjen, årtal och socken eller län via vår server till Riksarkivet. Inget sparas där.</p></div>`
+const link = (url, text) => `<br><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`
+const small = text => text ? `<br><span class="mut">${esc(text)}</span>` : ''
+
+function registerRow (row) {
+  const born = row.born && `född ${row.born.length > 4 ? dateText(row.born) : row.born}`
+  return `<li><b>${esc(`${row.first} ${row.last}`.trim())}</b><br><span class="reg">${esc(REGISTERS[row.register])}</span><br>${esc([dateText(row.date), row.place, row.parish, born].filter(Boolean).join(', '))}${
+    small(row.text)}${small(row.kin && 'Anhörig: ' + row.kin)}${small(row.notes.join(' · '))}${row.link ? link(BOOK_PAGE + row.link, 'Se sidan i kyrkboken') : ''}</li>`
 }
 
-export function startLookup (box, questions) {
+function registersHtml (rows) {
+  const [good, poor] = [rows.filter(r => r.score >= GOOD), rows.filter(r => r.score < GOOD).slice(0, SHOWN)]
+  const list = some => `<ul>${some.map(registerRow).join('')}</ul>`
+  if (!rows.length) return '<p class="mut">Inga träffar. Registren täcker bara vissa län och grupper.</p>'
+  return (good.length ? list(good.slice(0, SHOWN)) : '<p class="mut">Ingen träff passar bra.</p>') + (poor.length ? `<details><summary>Passar sämre (${poor.length})</summary>${list(poor)}</details>` : '')
+}
+
+function peopleHtml (question, { total, hits }) {
+  if (!hits.length) return '<p class="mut">Inga träffar.</p>'
+  const shown = closest(question, hits).slice(0, SHOWN)
+  const years = hit => [hit.date && dateText(hit.date), hit.born && `född ${dateText(hit.born)}`, hit.died && `död ${dateText(hit.died)}`, hit.place].filter(Boolean).join(', ')
+  const rows = shown.map(hit => `<li><b>${esc(hit.name)}</b><br>${esc(years(hit))}${small(hit.note)}${hit.url ? link(hit.url, 'Öppna posten') : ''}</li>`)
+  return `<ul>${rows.join('')}</ul>${total > shown.length ? `<p class="mut">Visar ${shown.length} av ${total}.</p>` : ''}`
+}
+
+/** What a question answers, as HTML. */
+async function answer (question) {
+  if (question.kind === 'register') return registersHtml(await lookInRegisters(question.fit))
+  const found = await ask(question.path, question.ask)
+  return question.kind === 'people' ? peopleHtml(question, found) : answerHtml(question, found)
+}
+
+const isTree = question => question.path === 'wikitree'
+const unique = list => [...new Set(list)]
+const listed = list => new Intl.ListFormat('sv').format(unique(list))
+
+/** The section before a button is pressed. */
+export function lookupHtml (questions) {
+  if (!questions.length) return '<p class="mut">Det finns för få uppgifter om personen för att leta i registren här. Använd sökningarna nedan.</p>'
+  const [trees, archives] = [questions.filter(isTree), questions.filter(q => !isTree(q))]
+  const abroad = archives.filter(q => q.kind === 'people')
+  const home = archives.some(q => q.path && q.kind !== 'people')
+  const consent = [
+    home && 'Namn på personen och närmaste familjen, årtal och socken eller län skickas via vår server till Riksarkivet.',
+    abroad.length && `Personens namn och årtal skickas via vår server till ${listed(abroad.map(q => q.receiver))}.`,
+    home || abroad.length ? 'Inget sparas hos oss.' : 'Inget skickas: registren ligger här på sajten och söks igenom i din webbläsare.'
+  ].filter(Boolean).join(' ')
+  return (archives.length ? `<div id="lookup"><button class="big" id="ask">Hämta träffar</button>
+<p class="mut">Letar i: ${esc(listed(archives.map(q => q.title.toLowerCase().replace(/ med .*/, ''))))}. ${esc(consent)}</p></div>` : '') +
+    (trees.length ? `<div id="trees"><button class="big" id="ask-trees">Sök i andras släktträd</button>
+<p class="mut">Personens namn och födelseår skickas via vår server till WikiTree i USA, där släktforskare delar sina träd.</p></div>` : '')
+}
+
+export function startLookup (box, all, trees = false) {
+  const questions = all.filter(q => isTree(q) === trees)
   box.innerHTML = questions.map((q, i) => `<h3>${esc(q.title)}</h3><div data-answer="${i}"><p class="mut">Letar …</p></div>`).join('') +
-    '<p class="mut">En träff är en möjlighet, inte ett bevis: många hette likadant. Jämför med kyrkboken innan du ändrar i trädet.</p>'
+    `<p class="mut">${trees ? 'Andras träd kan ha fel. Leta efter källan innan du använder något därifrån.' : 'En träff är en möjlighet, inte ett bevis: många hette likadant. Jämför med kyrkboken innan du ändrar i trädet.'}</p>`
   questions.forEach(async (q, i) => {
     const place = box.querySelector(`[data-answer="${i}"]`)
     try {
-      place.innerHTML = answerHtml(q, await ask(q.path, q.ask))
+      place.innerHTML = await answer(q)
     } catch {
-      place.innerHTML = '<p>Riksarkivet svarar inte just nu. Försök igen om en stund.</p>'
+      place.innerHTML = `<p>${esc(q.kind === 'register' ? 'Registren gick inte att läsa' : `${q.receiver ? q.receiver[0].toUpperCase() + q.receiver.slice(1) : 'Riksarkivet'} svarar inte`)} just nu. Försök igen om en stund.</p>`
     }
   })
   box.onclick = async e => {

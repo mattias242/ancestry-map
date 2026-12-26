@@ -70,6 +70,7 @@ button:disabled{opacity:.5;cursor:default}
 .part{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
 #panel a{color:var(--acc)}
 .ok{background:#dcefe4;border-radius:3px;padding:1px 6px;font-size:12px}
+.reg{font-size:12px;font-weight:600;color:var(--mut)}
 .record{margin:6px 0 0;font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
 .record dt{color:var(--mut)}
 .record dd{margin:0;overflow-wrap:anywhere}

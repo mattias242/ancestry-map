@@ -16,6 +16,28 @@ export const sameName = (a, b) => {
   const groups = (groupsOf.get(y) ?? []).map(([, g]) => g)
   return (groupsOf.get(x) ?? []).some(([, g]) => groups.includes(g))
 }
+// Women's names, only for looking in registers: too wide for saying that two names in a tree are one.
+const WOMEN = ['kristina christina stina kerstin kjerstin kersti kjersti kirstin kirsti chersti', 'margareta margreta margaretha greta märta marta märit marit marita', 'katarina catharina cathrina katrina karin karna kajsa cajsa karen',
+  'elisabet elisabeth lisa lisbet lisbeth elsa ilsa', 'helena elna elena lena elin ellen helen', 'maria maja marja mari', 'birgitta brita britta börta berta bereta', 'anna anne annika annica',
+  'cecilia sissa sissela cissa sidsel sissel', 'petronella pernilla pernella nilla', 'johanna hanna', 'gunilla gunnel gunnil', 'ingrid ingri', 'boel bodil']
+const womenOf = new Map(WOMEN.flatMap(names => names.split(' ').map(name => [simple(name), simple(names.split(' ')[0])])))
+
+/** One name for all its variants: Kerstin and Stina give kristina, Pehr gives per. */
+export function variantKey (name) {
+  const key = simple(name)
+  const group = groupsOf.get(key)?.at(-1)[1]
+  return womenOf.get(key) ?? (group === undefined ? key : simple(VARIANTS[group].split(' ')[0]))
+}
+
+/** Persson, Pehrsdotter and Persdr give the same key; so do Lindqvist and Lindkvist. */
+export function surnameKey (surname) {
+  const last = surname.trim().split(/\s+/).at(-1) ?? ''
+  const stem = patronymic(last)?.stem
+  if (!stem) return simple(last.replace(/qv|qu/gi, 'kv'))
+  const known = [stem + 's', stem, stem.replace(/s$/i, ''), stem + 'e'].find(s => groupsOf.has(simple(s)))
+  return (known ? variantKey(known) : simple(stem).replace(/s$/, '')) + '+'
+}
+
 /** Spellings of the same name give the same key. */
 export const nameKey = name => name.split(/\s+/).map(simple).filter(Boolean).join(' ')
 

@@ -47,9 +47,9 @@ export function facts (tree, person, finder) {
     const options = place ? finder.locate(place)?.options ?? [] : []
     return options.length === 1 && options[0].precision !== REGION && options[0].county ? options[0] : null
   }
-  const placed = e => ({ ...e, parish: parishOf(e.place) })
+  const placed = e => ({ ...e, parish: parishOf(e.place), country: e.place ? finder.locate(e.place)?.options[0]?.country : undefined })
   const [birth, death, home] = [event('BIRT', 'CHR', 'BAPM'), event('DEAT', 'BURI'), event('RESI', 'OCCU')].map(placed)
-  return { first: givenName(given), last: family, isWoman: tree.sex(person) === 'F', birth, death, near: birth.parish ?? death.parish ?? home.parish }
+  return { first: givenName(given), last: family, isWoman: tree.sex(person) === 'F', birth, death, home, near: birth.parish ?? death.parish ?? home.parish }
 }
 
 export function isLongDead (tree, person, { birth, death }, thisYear) {
