@@ -1,22 +1,21 @@
 // The map view: rings for places, a person's own places, and the family tree with lines.
 import { escape as esc } from './background.mjs'
+import { symbol, symbols } from './icons.mjs'
 import { lookupHtml, startLookup } from './lookup.mjs'
-import { ancestors, descent, homeOf } from './tree.mjs'
+import { ancestors, descent, homeOf, inTimeOrder } from './tree.mjs'
 
 const L = globalThis.L
 const $ = id => document.getElementById(id)
-const KINDS = ['Född', 'Bott', 'Vigd', 'Död eller begravd', 'Barn fött här (härlett)']
+const KINDS = ['Född', 'Bott och andra händelser', 'Vigd', 'Död eller begravd', 'Barn fött här (härlett)']
 const COLOURS = ['#0072b2', '#009e73', '#b0508a', '#c4460a', '#8b9499']
 const SIDES = ['#22282c', '#0b6fa4', '#c0480c']
 const VIA = ['född', 'bott', 'vigd', 'död/begravd', 'barn fött här']
 const RELATIONS = { f: 'far', m: 'mor', ff: 'farfar', fm: 'farmor', mf: 'morfar', mm: 'mormor' }
-const TIME_ORDER = [0, 1, 2, 4, 3]
 const NONE = [0, 0, 0, 0, 0]
 
 const dot = colour => `<span class="dot" style="background:${colour}"></span>`
 const years = p => p[2] || p[3] ? ` <span class="mut">${p[2] || '?'}–${p[3] || ''}</span>` : ''
 const generationName = n => ['startpersonen', 'förälder', 'mor-/farförälder'][n] ?? 'generation ' + n
-const yearOf = event => Number(/\d{4}/.exec(event[3])?.[0] ?? 0)
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /** A ring with one arc per kind of event, and a number in it. Returns [radius, svg]. */
@@ -152,11 +151,12 @@ export function createView (map) {
     if (route.length > 1) L.polyline(route, { color: '#22282c', weight: 2, dashArray: '6 5', interactive: false }).addTo(lines)
     const byPlace = Map.groupBy(events, e => e[1])
     for (const [location, here] of byPlace) {
-      const kinds = NONE.map((_, kind) => Number(here.some(e => e[0] === kind)))
-      const [r, svg] = ring(kinds, 1)
-      const text = data.l[location][2] + ': ' + here.map(e => KINDS[e[0]].replace(' (härlett)', '').toLowerCase()).join(', ')
-      L.marker(spot(location), { alt: text, icon: icon(svg.replace(/<text.*<\/text>/, ''), 2 * r) })
-        .bindTooltip(esc(text), { permanent: byPlace.size < 5, direction: 'top', offset: [0, -r] }).addTo(lines)
+      const once = [...Map.groupBy(here, e => e[6]).values()].map(([e]) => e)
+      const words = [...new Set(here.map(e => e[0] === 4 ? 'barn fött här' : e[2]))]
+      const text = data.l[location][2] + ': ' + words.join(', ')
+      const [width, height, html] = symbols(once.map(e => [e[6], COLOURS[e[0]]]))
+      L.marker(spot(location), { title: text, alt: text, icon: L.divIcon({ className: 'mk', html, iconSize: [width, height] }) })
+        .bindTooltip(esc(text), { permanent: byPlace.size < 5, direction: 'top', offset: [0, -height / 2] }).addTo(lines)
     }
     if (route.length) map.fitBounds(L.latLngBounds(route).pad(0.35), { maxZoom: 11 })
   }
@@ -177,9 +177,9 @@ ${groups.join('')}<p class="mut">Får du ingen träff? Prova en annan stavning (
     lines.clearLayers()
     drawRings()
     const p = data.p[i]
-    const events = TIME_ORDER.flatMap(kind => p[6].filter(e => e[0] === kind).sort((a, b) => yearOf(a) - yearOf(b)))
+    const events = inTimeOrder(p[6])
     drawLife(events)
-    const row = e => `<li>${dot(COLOURS[e[0]])}<b>${esc(data.l[e[1]][2])}</b>${badge(e)}<br><span class="mut">${esc(e[2])} ${esc(e[3])}</span><br><span class="mut">I trädet: ”${esc(e[4])}”</span></li>`
+    const row = e => `<li>${symbol(e[6], COLOURS[e[0]])} <b>${esc(data.l[e[1]][2])}</b>${badge(e)}<br><span class="mut">${esc(e[2])} ${esc(e[3])}</span><br><span class="mut">I trädet: ”${esc(e[4])}”</span></li>`
     const relatives = (title, list) => `<p><b>${title}:</b> ${list.map(k => personButton(k) + years(data.p[k])).join(', ')}</p>`
     const children = data.p.flatMap((q, k) => q[5].includes(i) ? [k] : [])
     $('panel').innerHTML = personHead(i) +

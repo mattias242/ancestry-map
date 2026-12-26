@@ -31,3 +31,8 @@ export function descent (people, from) {
   }
   return line
 }
+
+const yearOf = event => Number(/\d{4}/.exec(event[3])?.[0] ?? 0)
+const stage = ([kind]) => kind === BORN ? 0 : kind === DIED ? 2 : 1
+/** A person's events from birth to death. */
+export const inTimeOrder = events => [...events].sort((a, b) => stage(a) - stage(b) || yearOf(a) - yearOf(b))

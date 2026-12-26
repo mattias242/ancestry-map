@@ -3,7 +3,30 @@ import { swedishDate } from './gedcom.mjs'
 import { choose, FARM, REGION } from './places.mjs'
 
 const [BORN, LIVED, MARRIED, DIED, CHILD_BORN] = [0, 1, 2, 3, 4]
-const KINDS = { BIRT: [BORN, 'född'], CHR: [BORN, 'döpt'], BAPM: [BORN, 'döpt'], DEAT: [DIED, 'död'], BURI: [DIED, 'begravd'] }
+/** GEDCOM tag → [kind, symbol in icons.mjs, text] */
+const KINDS = {
+  BIRT: [BORN, 'birth', 'född'],
+  CHR: [BORN, 'baptism', 'döpt'],
+  BAPM: [BORN, 'baptism', 'döpt'],
+  DEAT: [DIED, 'death', 'död'],
+  BURI: [DIED, 'burial', 'begravd'],
+  RESI: [LIVED, 'home', 'bosatt'],
+  CENS: [LIVED, 'home', 'folkräknad'],
+  OCCU: [LIVED, 'work', 'verksam'],
+  EMIG: [LIVED, 'move', 'utvandrade'],
+  IMMI: [LIVED, 'move', 'invandrade'],
+  CONF: [LIVED, 'other', 'konfirmerad'],
+  EDUC: [LIVED, 'other', 'utbildning'],
+  PROB: [LIVED, 'other', 'bouppteckning'],
+  MARR: [MARRIED, 'wedding', 'vigd']
+}
+/** What a self-named event is about, by words in its type. */
+const TYPES = [
+  [/^marr|vigsel|gift/i, KINDS.MARR],
+  [/^mov|flytt|settle|emigr|immigr|passenger/i, [LIVED, 'move', 'flyttade']],
+  [/milit|soldat|war\b|krig/i, [LIVED, 'soldier', 'militärtjänst']],
+  [/resid|bosatt|bodde/i, KINDS.RESI]
+]
 const YEARS_NO_ONE_OUTLIVES = 110
 
 /** Places that share a label or, for farms, a spot become one location. */
@@ -21,19 +44,20 @@ class Locations {
   }
 }
 
-function describe (tag, value) {
-  if (KINDS[tag]) return KINDS[tag]
-  return [LIVED, tag === 'OCCU' && value ? `verksam (${value.split(' - ')[0]})` : 'bosatt']
+function describe (tag, { value, TYPE }) {
+  if (tag === 'OCCU' && value) return [LIVED, 'work', `verksam (${value.split(' - ')[0]})`]
+  const known = KINDS[tag] ?? TYPES.find(([words]) => words.test(TYPE ?? ''))?.[1]
+  return known ?? [LIVED, 'other', TYPE ? `händelse: ${TYPE}` : 'händelse']
 }
 
-/** [{kind, text, date, place}] as written in the file. */
+/** [{kind, symbol, text, date, place}] as written in the file. */
 function writtenEvents (tree, person) {
   const own = [...tree.people.get(person)].flatMap(([tag, entries]) => entries.filter(e => e.PLAC).map(e => {
-    const [kind, text] = describe(tag, e.value)
-    return { kind, text, date: e.DATE ?? '', place: e.PLAC }
+    const [kind, symbol, text] = describe(tag, e)
+    return { kind, symbol, text, date: e.DATE ?? '', place: e.PLAC }
   }))
   const weddings = tree.ownFamilies(person).flatMap(f => (f.get('MARR') ?? []).filter(e => e.PLAC)
-    .map(e => ({ kind: MARRIED, text: 'vigd', date: e.DATE ?? '', place: e.PLAC })))
+    .map(e => ({ kind: MARRIED, symbol: 'wedding', text: 'vigd', date: e.DATE ?? '', place: e.PLAC })))
   return [...own, ...weddings]
 }
 
@@ -68,7 +92,7 @@ function childrenEvents (children, lived, locations) {
     list.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999))
     const years = list.map(c => c.year).filter(Boolean)
     const names = list.slice(0, 4).map(c => c.name).join(', ') + (list.length > 4 ? ' m.fl.' : '')
-    return [CHILD_BORN, at, `barn fött här: ${names}`, [...new Set([years[0], years.at(-1)])].filter(Boolean).join('–'), list[0].place, 0]
+    return [CHILD_BORN, at, `barn fött här: ${names}`, [...new Set([years[0], years.at(-1)])].filter(Boolean).join('–'), list[0].place, 0, 'child']
   })
 }
 
@@ -94,7 +118,7 @@ export function build (tree, root, finder, thisYear = new Date().getFullYear()) 
     for (const e of written.get(person)) {
       const at = found.get(e.place)
       if (!at) { missing.set(e.place, [...(missing.get(e.place) ?? []), number.get(person)]); continue }
-      const row = [e.kind, locations.add(at), e.text, swedishDate(e.date), e.place, Number(at.guess)]
+      const row = [e.kind, locations.add(at), e.text, swedishDate(e.date), e.place, Number(at.guess), e.symbol]
       if (!events.some(r => String(r) === String(row))) events.push(row)
     }
     const children = childrenOf.get(person)

@@ -139,7 +139,7 @@ feature('Exploring the map', () => {
       await page.fill('#q', name)
       await page.locator('#res button').first().click()
       // Then their places and their tree can be shown
-      await page.locator('#panel h2', { hasText: name }).waitFor()
+      await page.locator('#panel h2', { hasText: new RegExp('^' + name) }).waitFor()
       await page.click('[data-m=tree]')
       await page.locator('[data-m=tree][aria-pressed=true]').waitFor()
       await page.click('[data-m=own]')
@@ -237,6 +237,30 @@ feature('Reviewing the tree', () => {
     await page.getByRole('button', { name: 'Granska trädet' }).click()
     // Then the page says that nothing was found
     await page.getByText('Inga misstänkta fel hittades').waitFor()
+  })
+})
+
+feature('A life on the map', () => {
+  scenario('Each event has its own symbol, on the map and in the list', async () => {
+    // Given a map
+    const page = await open()
+    await openTree(page)
+    const symbols = where => page.locator(`${where} [data-symbol]`).evaluateAll(all => all.map(e => e.dataset.symbol))
+    const show = async name => {
+      await page.fill('#q', name)
+      await page.locator('#res button', { hasText: new RegExp('^' + name) }).click()
+    }
+    // When a man who was born, married and died in three places is shown
+    await show('Far Påhittad')
+    // Then the map has a symbol at each of them, and the list the same ones
+    assert.deepEqual((await symbols('#map')).sort(), ['birth', 'death', 'wedding'])
+    assert.deepEqual(await symbols('#panel'), ['birth', 'wedding', 'death'])
+    // And his father, who was born and had a child in one place, has both in one marker
+    await show('Farfar Påhittad')
+    assert.deepEqual(await symbols('#map .mk'), ['birth', 'child'])
+    assert.equal(await page.locator('#map .mk').count(), 1)
+    assert.match(await page.locator('#map .mk').getAttribute('title'), /Tällberg.*: född, barn fött här/)
+    assert.deepEqual(page.problems, [])
   })
 })
 

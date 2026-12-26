@@ -3,7 +3,7 @@
 A web page that draws a family tree on a map. Open a GEDCOM file and see where your direct
 ancestors were born, lived, married and died. The page's text is in Swedish.
 
-- Click a place to see who belongs to it, and a person to see their places in order.
+- Click a place to see who belongs to it, and a person to see their places in order, with a symbol for each kind of event.
 - Switch to the family tree view to see lines between the places of that person's ancestors.
 - Filter by kind of event, branch and number of generations.
 

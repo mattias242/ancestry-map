@@ -1,7 +1,7 @@
 // Minimal GEDCOM 5.5 reader: the people, families and events the map needs.
 
 const LINE = /^\s*(\d+) (@[^@]+@ )?(\S+) ?(.*)$/
-const EVENT_KEYS = new Set(['DATE', 'PLAC'])
+const EVENT_KEYS = new Set(['DATE', 'PLAC', 'TYPE'])
 
 // ANSEL puts the accent before the letter; Unicode puts it after.
 const ANSEL_ACCENTS = { 0xe1: '\u0300', 0xe2: '\u0301', 0xe3: '\u0302', 0xe4: '\u0303', 0xe8: '\u0308', 0xea: '\u030a', 0xf0: '\u0327' }
